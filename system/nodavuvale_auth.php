@@ -119,7 +119,7 @@ class Auth {
         //echo "Inserting "."INSERT INTO users (email, password, relative_name, relationship, role, approved) VALUES (?, ?, ?, ?, 'unconfirmed', 0)";
         // Insert the new user into the database with 'unconfirmed' role and 'approved' = 0
         try {
-            $this->db->query(
+            $saved = $this->db->query(
                 "INSERT INTO users (first_name, last_name, email, password, relative_name, relationship, role, approved) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 [$first_name, $last_name, $email, $hashed_password, $relative_name, $relationship, $role, $approved]
             );
@@ -129,7 +129,7 @@ class Auth {
         }
 
         //If the save worked, then send an email to the user
-        if($this->db->lastInsertId() == 0) {
+        if($saved === false || $this->db->lastInsertId() == 0) {
             return false;
         }
 

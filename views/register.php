@@ -29,7 +29,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 header('Location: index.php?to=login&justRegistered=1&login=' . $email);
                 exit;
             } else {
-                die();
                 // If registration fails, display an error message
                 $error_message = "Registration failed. This email might already be registered.";
             }
@@ -60,19 +59,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <!-- First Name field -->
             <div class="mb-4">
                 <label for="first_name" class="block text-gray-700">First Name</label>
-                <input type="text" id="first_name" name="first_name" class="w-full px-4 py-2 border rounded-lg" required value="<?= $first_name ?>">
+                <input type="text" id="first_name" name="first_name" class="w-full px-4 py-2 border rounded-lg" required value="<?= htmlspecialchars($first_name, ENT_QUOTES, 'UTF-8') ?>">
             </div>
 
             <!-- Last Name field -->
             <div class="mb-4">
                 <label for="last_name" class="block text-gray-700">Last Name</label>
-                <input type="text" id="last_name" name="last_name" class="w-full px-4 py-2 border rounded-lg" required value="<?= $last_name ?>">
+                <input type="text" id="last_name" name="last_name" class="w-full px-4 py-2 border rounded-lg" required value="<?= htmlspecialchars($last_name, ENT_QUOTES, 'UTF-8') ?>">
             </div>
 
             <!-- Email (username) field -->
             <div class="mb-4">
                 <label for="email" class="block text-gray-700">Email (will be your username)</label>
-                <input type="email" id="email" name="email" class="w-full px-4 py-2 border rounded-lg" required value="<?= $email ?>">
+                <input type="email" id="email" name="email" class="w-full px-4 py-2 border rounded-lg" required value="<?= htmlspecialchars($email, ENT_QUOTES, 'UTF-8') ?>">
             </div>
 
             <!-- Password field -->
@@ -95,13 +94,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <!-- Relative's Name field -->
             <div class="mb-4">
                 <label for="relative_name" class="block text-gray-700">Relative's Name</label>
-                <input type="text" id="relative_name" name="relative_name" class="w-full px-4 py-2 border rounded-lg" required value="<?= $relative_name ?>">
+                <input type="text" id="relative_name" name="relative_name" class="w-full px-4 py-2 border rounded-lg" required value="<?= htmlspecialchars($relative_name, ENT_QUOTES, 'UTF-8') ?>">
             </div>
 
             <!-- Relationship field -->
             <div class="mb-4">
                 <label for="relationship" class="block text-gray-700">Relationship to You</label>
-                <input type="text" id="relationship" name="relationship" class="w-full px-4 py-2 border rounded-lg" required value="<?= $relationship ?>">
+                <input type="text" id="relationship" name="relationship" class="w-full px-4 py-2 border rounded-lg" required value="<?= htmlspecialchars($relationship, ENT_QUOTES, 'UTF-8') ?>">
             </div>
 
 

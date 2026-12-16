@@ -6,8 +6,7 @@ function addUser() {
             
             var formData = new FormData();
 
-            console.log('Input Values returned are:');
-            console.log(inputValues);
+
             //return;
             
                 var first_name=inputValues[0];
@@ -30,11 +29,6 @@ function addUser() {
 
             
 
-
-            //Debugging: Log the formData object
-            for (var pair of formData.entries()) {
-                console.log(pair[0]+ ', ' + pair[1]); 
-            }
 
             try {
                 const response = await getAjax('add_user', formData);
