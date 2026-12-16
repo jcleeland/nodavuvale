@@ -53,29 +53,20 @@ async function approveUser($id, unapprove=false) {
     formData.append('method', 'approve_user');
     formData.append('data', JSON.stringify({
         user_id: $id,
-        unapprove: unapprove
+        unapprove: unapprove,
+        csrf_token: window.userAdministration.csrfToken
     }));
-
-    //Debugging: Log the formData object
-    for (var pair of formData.entries()) {
-        console.log(pair[0]+ ', ' + pair[1]); 
-    }
 
     try {
         const response = await getAjax('approve_user', formData);
         if (response.status === 'success') {
-            // Reload the page
-            if(unapprove) {
-                alert('User has been unapproved');
-            } else {            
-                alert('User has been approved');
-            }
+            alert(response.message || (unapprove ? 'User has been unapproved.' : 'User has been approved.'));
             location.reload();
         } else {
             alert('Error: ' + response.message);
         }
     } catch (error) {
-        alert('An error occurred while adding the item: ' + error.message);
+        alert('An error occurred while updating the user approval: ' + error.message);
     }
 }
 
@@ -229,6 +220,7 @@ function emailUserLoginDetails(userId) {
         formData.append('data', JSON.stringify({
             user_id: userId,
             action: 'welcome',
+            csrf_token: window.userAdministration.csrfToken
         }));
 
         //Debugging: Log the formData object
@@ -339,6 +331,104 @@ async function sendUserEmail(event) {
     }
 }
 
+function administrationUserName(user) {
+    return [user.first_name, user.last_name].filter(Boolean).join(' ').trim();
+}
+
+function administrationUserMatches(user, searchTerm) {
+    const term = searchTerm.trim().toLocaleLowerCase();
+    if (term === '') return true;
+
+    const approvalText = Number(user.approved) === 1 ? 'approved member' : 'pending unapproved unconfirmed';
+    return [
+        administrationUserName(user),
+        user.email,
+        user.relative_name,
+        user.relationship,
+        user.role,
+        approvalText
+    ].filter(Boolean).join(' ').toLocaleLowerCase().includes(term);
+}
+
+function administrationUserTimestamp(value) {
+    if (!value) return 0;
+    const timestamp = Date.parse(String(value).replace(' ', 'T'));
+    return Number.isNaN(timestamp) ? 0 : timestamp;
+}
+
+function compareAdministrationUsers(first, second, order) {
+    const byName = () => administrationUserName(first).localeCompare(
+        administrationUserName(second),
+        undefined,
+        { sensitivity: 'base' }
+    );
+
+    switch (order) {
+        case 'name_desc':
+            return -byName();
+        case 'registration_newest':
+            return administrationUserTimestamp(second.registration_date) - administrationUserTimestamp(first.registration_date) || byName();
+        case 'registration_oldest':
+            return administrationUserTimestamp(first.registration_date) - administrationUserTimestamp(second.registration_date) || byName();
+        case 'pending_first':
+            return Number(first.approved) - Number(second.approved) || byName();
+        case 'approved_first':
+            return Number(second.approved) - Number(first.approved) || byName();
+        case 'last_login_recent':
+            return administrationUserTimestamp(second.last_login) - administrationUserTimestamp(first.last_login) || byName();
+        case 'name_asc':
+        default:
+            return byName();
+    }
+}
+
+function applyUserAdministrationFilters() {
+    const searchInput = document.getElementById('userSearch');
+    const orderInput = document.getElementById('userOrder');
+    const tableBody = document.getElementById('userAdministrationRows');
+    const noResults = document.getElementById('noUserResults');
+    const summary = document.getElementById('userResultsSummary');
+    if (!searchInput || !orderInput || !tableBody || !noResults || !summary) return;
+
+    const orderedUsers = [...window.usersData].sort((first, second) =>
+        compareAdministrationUsers(first, second, orderInput.value)
+    );
+    let visibleCount = 0;
+
+    orderedUsers.forEach(user => {
+        const row = document.querySelector(`[data-user-id="${user.id}"]`);
+        if (!row) return;
+        const matches = administrationUserMatches(user, searchInput.value);
+        row.classList.toggle('hidden', !matches);
+        tableBody.appendChild(row);
+        if (matches) visibleCount += 1;
+    });
+
+    noResults.classList.toggle('hidden', visibleCount !== 0);
+    tableBody.appendChild(noResults);
+    const visibleLabel = `${visibleCount} ${visibleCount === 1 ? 'user' : 'users'}`;
+    const totalLabel = `${window.usersData.length} ${window.usersData.length === 1 ? 'user' : 'users'}`;
+    summary.textContent = searchInput.value.trim() === ''
+        ? `Showing ${visibleLabel}`
+        : `Showing ${visibleLabel} of ${totalLabel}`;
+}
+
+function setupUserAdministrationFilters() {
+    const searchInput = document.getElementById('userSearch');
+    const orderInput = document.getElementById('userOrder');
+    const clearButton = document.getElementById('clearUserSearch');
+    if (!searchInput || !orderInput || !clearButton) return;
+
+    searchInput.addEventListener('input', applyUserAdministrationFilters);
+    orderInput.addEventListener('change', applyUserAdministrationFilters);
+    clearButton.addEventListener('click', () => {
+        searchInput.value = '';
+        applyUserAdministrationFilters();
+        searchInput.focus();
+    });
+    applyUserAdministrationFilters();
+}
+
 function toggleDropdown(id) {
   const menu = document.getElementById('dropdown-' + id);
   const button = document.querySelector(`button[aria-controls="dropdown-${id}"]`);
@@ -359,3 +449,4 @@ document.addEventListener('click', (e) => {
     document.querySelectorAll('button[onclick^="toggleDropdown"]').forEach(el => el.setAttribute('aria-expanded', 'false'));
   }
 });
+document.addEventListener('DOMContentLoaded', setupUserAdministrationFilters);

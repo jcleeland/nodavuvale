@@ -43,7 +43,31 @@ $users = $db->fetchAll($sql);
     </button>        
 
 <?php if(count($users) > 0): ?>
-  <table class="min-w-full border pb-8">
+  <div class="mb-5 flex flex-col sm:flex-row sm:items-end gap-3">
+    <div class="flex-grow">
+      <label for="userSearch" class="block text-gray-700 font-semibold mb-1">Search users</label>
+      <div class="flex">
+        <input type="search" id="userSearch" class="w-full px-4 py-2 border rounded-l-lg" placeholder="Name, email, relative or relationship">
+        <button type="button" id="clearUserSearch" class="bg-gray-500 hover:bg-gray-700 text-white px-4 py-2 rounded-r-lg" aria-label="Clear user search">
+          <i class="fas fa-times" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
+    <div class="sm:w-64">
+      <label for="userOrder" class="block text-gray-700 font-semibold mb-1">Order by</label>
+      <select id="userOrder" class="w-full px-4 py-2 border rounded-lg">
+        <option value="name_asc">Name: A–Z</option>
+        <option value="name_desc">Name: Z–A</option>
+        <option value="registration_newest">Registration: newest first</option>
+        <option value="registration_oldest">Registration: oldest first</option>
+        <option value="pending_first">Approval: pending first</option>
+        <option value="approved_first">Approval: approved first</option>
+        <option value="last_login_recent">Last login: most recent</option>
+      </select>
+    </div>
+  </div>
+  <p id="userResultsSummary" class="mb-3 text-sm text-gray-600" aria-live="polite">Showing <?= count($users) ?> <?= count($users) === 1 ? 'user' : 'users' ?></p>
+  <table id="userAdministrationTable" class="min-w-full border pb-8">
     <thead>
       <tr class="text-white bg-brown">
         <th class="border px-4 py-2">Name</th>
@@ -54,10 +78,10 @@ $users = $db->fetchAll($sql);
         <th class="border px-4 py-2 text-center">Actions</th>
       </tr>
     </thead>
-    <tbody>
+    <tbody id="userAdministrationRows">
       <?php foreach($users as $user): 
         $lastlogin=!empty($user['last_login']) ? $web->timeSince($user['last_login']) : 'Never'; ?>
-        <tr id="user_<?= $user['id'] ?>" class="bg-opacity-10 <?= $user['approved']==0 ? 'bg-red-700' : 'bg-green-500' ?>">
+        <tr id="user_<?= $user['id'] ?>" data-user-id="<?= $user['id'] ?>" class="bg-opacity-10 <?= $user['approved']==0 ? 'bg-red-700' : 'bg-green-500' ?>">
           <!-- Name column (always visible) -->
           <td class="border px-4 py-2">
             <div class="font-semibold"><?= htmlspecialchars($user['first_name'].' '.$user['last_name'], ENT_QUOTES, 'UTF-8') ?></div>
@@ -103,12 +127,12 @@ $users = $db->fetchAll($sql);
                    class="origin-top-right absolute right-0 mt-2 w-48 rounded-md shadow-lg bg-white ring-1 ring-black ring-opacity-5 hidden z-20">
                 <div class="py-1">
                   <?php if($user['approved'] == 0): ?>
-                    <a href="#" onclick="approveUser(<?= $user['id'] ?>)" 
+                    <a href="#" onclick="approveUser(<?= $user['id'] ?>); return false;"
                        class="block px-4 py-2 text-sm text-green-600 hover:bg-gray-100">
                       <i class="fas fa-check"></i> Approve
                     </a>
                   <?php else: ?>
-                    <a href="#" onclick="approveUser(<?= $user['id'] ?>, true)" 
+                    <a href="#" onclick="approveUser(<?= $user['id'] ?>, true); return false;"
                        class="block px-4 py-2 text-sm text-red-600 hover:bg-gray-100">
                       <i class="fas fa-times"></i> Unapprove
                     </a>
@@ -144,6 +168,9 @@ $users = $db->fetchAll($sql);
           </td>
         </tr>
       <?php endforeach; ?>
+      <tr id="noUserResults" class="hidden">
+        <td colspan="6" class="border px-4 py-8 text-center text-gray-600">No users match your search.</td>
+      </tr>
     </tbody>
   </table>
 <?php else: ?>
