@@ -1,96 +1,96 @@
 <?php
-/** 
- * system/ajax/send_email.php
- * 
- * A script to send an email to a user
- * 
- */
-
- /*
-    @uses Database class
-    @uses Auth class
-    @uses Web class
-    @uses Utils class
-*/
-
-// Create an instance of PHPMailer
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
-use PHPMailer\PHPMailer\SMTP;
 
- $response=[
-    'status'=>'error',
-    'message'=>'Invalid request'
-];
-// Check that an email address, recipient name, subject and message were provided
+require_once __DIR__ . '/../RequestSecurity.php';
 
-if(!isset($data['email']) || !isset($data['name']) || !isset($data['subject']) || !isset($data['message'])) {
-    $response['message']='Invalid request';
-    echo json_encode($response);
-    return $response;
+$response = ['status' => 'error', 'message' => 'Invalid request.'];
+
+if ($auth->getUserRole() !== 'admin') {
+    $response['message'] = 'You do not have permission to send user emails.';
+    return;
 }
 
-// If the user is not an admin, check for the user_id and get the name and email address for the sender 
-//  from the database
-if($auth->getUserRole() !== 'admin') {
-    if(!isset($data['user_id']) || !is_numeric($data['user_id'])) {
-        $response['message']='Invalid user ID';
-        echo json_encode($response);
-        return $response;
-    }
-    $user = $db->fetchOne("SELECT first_name, last_name, email FROM users WHERE id = ?", [$data['user_id']]);
-    if(!$user) {
-        $response['message']='User not found';
-        echo json_encode($response);
-        return $response;
-    }
-    $data['name'] = $user['first_name'].' '.$user['last_name'];
-    $data['email'] = $user['email'];
+if (!RequestSecurity::validToken($data['csrf_token'] ?? null)) {
+    $response['message'] = 'The form expired. Reload the page and try again.';
+    return;
 }
 
-// Get the email server details from the site_settings table (rows with "name"=email_server, email_port, email_username and email_password)
-$settings = $db->fetchAll("SELECT name, value FROM site_settings WHERE name IN ('email_server', 'email_port', 'email_username', 'email_password')");
-$smtp_server = '';
-$smtp_port = '';
-$smtp_username = '';
-$smtp_password = '';
-foreach($settings as $setting) {
-    if($setting['name'] == 'email_server') {
-        $smtp_server = $setting['value'];
-    } elseif($setting['name'] == 'email_port') {
-        $smtp_port = $setting['value'];
-    } elseif($setting['name'] == 'email_username') {
-        $smtp_username = $setting['value'];
-    } elseif($setting['name'] == 'email_password') {
-        $smtp_password = $setting['value'];
-    }
+$userId = filter_var($data['user_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+$subject = trim((string) ($data['subject'] ?? ''));
+$message = trim((string) ($data['message'] ?? ''));
+
+if ($userId === false) {
+    $response['message'] = 'Invalid user ID.';
+    return;
+}
+if ($subject === '' || $message === '') {
+    $response['message'] = 'The subject and message are required.';
+    return;
+}
+if (str_contains($subject, "\r") || str_contains($subject, "\n") || strlen($subject) > 255) {
+    $response['message'] = 'The subject must be one line and no more than 255 characters.';
+    return;
+}
+if (strlen($message) > 20000) {
+    $response['message'] = 'The message is too long. Keep it under 20,000 bytes.';
+    return;
 }
 
-// If any of the settings are missing, return an error
-if($smtp_server == '' || $smtp_port == '' || $smtp_username == '' || $smtp_password == '') {
-    $response['message']='Email server settings are missing';
-    echo json_encode($response);
-    return $response;
+$user = $db->fetchOne(
+    "SELECT first_name, last_name, email FROM users WHERE id = ? AND role != 'deleted'",
+    [$userId]
+);
+if (!$user || !filter_var($user['email'], FILTER_VALIDATE_EMAIL)) {
+    $response['message'] = 'The selected user does not have a valid email address.';
+    return;
 }
 
-// Send the email
+$siteSettings = $db->getSiteSettings();
+$smtpServer = trim((string) ($siteSettings['email_server'] ?? ''));
+$smtpPort = filter_var($siteSettings['email_port'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 65535]]);
+$smtpUsername = trim((string) ($siteSettings['email_username'] ?? ''));
+$smtpPassword = (string) ($siteSettings['email_password'] ?? '');
+$siteName = trim((string) ($siteSettings['site_name'] ?? 'NodaVuvale')) ?: 'NodaVuvale';
+
+if ($smtpServer === '' || $smtpPort === false || $smtpUsername === '' || $smtpPassword === '') {
+    $response['message'] = 'Email server settings are missing or invalid.';
+    return;
+}
+
 try {
     $mail = new PHPMailer(true);
     $mail->isSMTP();
-    $mail->Host = $smtp_server;
+    $mail->Host = $smtpServer;
     $mail->SMTPAuth = true;
-    $mail->Username = $smtp_username;
-    $mail->Password = $smtp_password;
+    $mail->Username = $smtpUsername;
+    $mail->Password = $smtpPassword;
     $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-    $mail->Port = $smtp_port;
-    $mail->setFrom($smtp_username, 'NodavuVale');
-    $mail->addAddress($data['email'], $data['name']);
+    $mail->Port = $smtpPort;
+    $mail->CharSet = PHPMailer::CHARSET_UTF8;
+    $mail->setFrom($smtpUsername, $siteName . ' Admin');
+    $mail->addAddress($user['email'], trim($user['first_name'] . ' ' . $user['last_name']));
+
+    $notificationsEmail = trim((string) ($siteSettings['notifications_email'] ?? ''));
+    if (filter_var($notificationsEmail, FILTER_VALIDATE_EMAIL)) {
+        $mail->addReplyTo($notificationsEmail, $siteName . ' Admin');
+    }
+    if (($siteSettings['bcc_allemails'] ?? null) == 1 && filter_var($notificationsEmail, FILTER_VALIDATE_EMAIL)) {
+        $mail->addBCC($notificationsEmail);
+    }
+
     $mail->isHTML(true);
-    $mail->Subject = $data['subject'];
-    $mail->Body = $data['message'];
+    $mail->Subject = $subject;
+    $mail->Body = nl2br(htmlspecialchars($message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
+    $mail->AltBody = $message;
     $mail->send();
-    $response['status']='success';
-    $response['message']='Email sent';
-} catch (Exception $e) {
-    $response['message']='Error sending email: '.$mail->ErrorInfo;
+
+    $recipientName = trim($user['first_name'] . ' ' . $user['last_name']);
+    $response = [
+        'status' => 'success',
+        'message' => 'Email sent to ' . ($recipientName !== '' ? $recipientName : $user['email']) . '.',
+    ];
+} catch (Exception $error) {
+    error_log('Administrator user email failed: ' . $error->getMessage());
+    $response['message'] = 'The email could not be sent. Check the email settings and server log.';
 }

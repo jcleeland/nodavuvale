@@ -249,16 +249,113 @@ function emailUserLoginDetails(userId) {
     }
 }
 
+function findAdministrationUser(userId) {
+    return window.usersData.find(user => Number(user.id) === Number(userId));
+}
+
+function setUserEmailStatus(message, isError) {
+    const status = document.getElementById('userEmailStatus');
+    status.textContent = message;
+    status.classList.remove('hidden', 'bg-red-100', 'text-red-800', 'bg-green-100', 'text-green-800');
+    status.classList.add(isError ? 'bg-red-100' : 'bg-green-100', isError ? 'text-red-800' : 'text-green-800');
+}
+
+function openUserEmailModal(userId) {
+    const user = findAdministrationUser(userId);
+    if (!user) {
+        alert('The selected user could not be found.');
+        return;
+    }
+
+    const fullName = [user.first_name, user.last_name].filter(Boolean).join(' ');
+    const firstName = user.first_name || 'there';
+    const siteName = window.userAdministration.siteName || 'NodaVuvale';
+    const relativeName = (user.relative_name || '').trim();
+    const relationship = (user.relationship || '').trim();
+    const relationshipQuestion = relativeName
+        ? ` In particular, could you explain how you are connected to ${relativeName}?`
+        : '';
+    const awaitingApproval = Number(user.approved) === 0;
+
+    document.getElementById('emailUserId').value = user.id;
+    document.getElementById('emailRecipient').value = `${fullName} <${user.email}>`;
+    document.getElementById('emailSubject').value = awaitingApproval
+        ? `A question about your ${siteName} registration`
+        : `A message from ${siteName}`;
+    document.getElementById('emailMessage').value = awaitingApproval
+        ? `Hi ${firstName},\n\nThank you for registering for ${siteName}. Before we approve access, could you please tell us a little more about your connection to the family or Nataleira?${relationshipQuestion}\n\nOnce we have that information, we can continue reviewing your registration.\n\nKind regards,\n${siteName} Admin`
+        : `Hi ${firstName},\n\n\n\nKind regards,\n${siteName} Admin`;
+
+    const registrationDetails = document.getElementById('emailRegistrationDetails');
+    registrationDetails.textContent = '';
+    if (relativeName || relationship) {
+        const details = [];
+        if (relativeName) details.push(`Relative named: ${relativeName}`);
+        if (relationship) details.push(`Relationship given: ${relationship}`);
+        registrationDetails.textContent = `Registration information — ${details.join('; ')}`;
+        registrationDetails.classList.remove('hidden');
+    } else {
+        registrationDetails.classList.add('hidden');
+    }
+
+    document.getElementById('userEmailStatus').classList.add('hidden');
+    document.getElementById('sendUserEmailButton').disabled = false;
+    document.getElementById('userEmailModal').classList.remove('hidden');
+    document.getElementById('emailSubject').focus();
+}
+
+function closeUserEmailModal() {
+    document.getElementById('userEmailModal').classList.add('hidden');
+}
+
+async function sendUserEmail(event) {
+    event.preventDefault();
+
+    const sendButton = document.getElementById('sendUserEmailButton');
+    const originalButtonHtml = sendButton.innerHTML;
+    sendButton.disabled = true;
+    sendButton.textContent = 'Sending…';
+    document.getElementById('userEmailStatus').classList.add('hidden');
+
+    try {
+        const response = await getAjax('send_email', {
+            user_id: document.getElementById('emailUserId').value,
+            subject: document.getElementById('emailSubject').value,
+            message: document.getElementById('emailMessage').value,
+            csrf_token: window.userAdministration.csrfToken
+        });
+
+        if (response.status !== 'success') {
+            throw new Error(response.message || 'The email could not be sent.');
+        }
+
+        setUserEmailStatus(response.message || 'Email sent.', false);
+        sendButton.innerHTML = originalButtonHtml;
+        setTimeout(closeUserEmailModal, 1200);
+    } catch (error) {
+        setUserEmailStatus(error.message || 'The email could not be sent.', true);
+        sendButton.disabled = false;
+        sendButton.innerHTML = originalButtonHtml;
+    }
+}
+
 function toggleDropdown(id) {
   const menu = document.getElementById('dropdown-' + id);
+  const button = document.querySelector(`button[aria-controls="dropdown-${id}"]`);
   // hide all other dropdowns
   document.querySelectorAll('[id^="dropdown-"]').forEach(el => {
-    if (el !== menu) el.classList.add('hidden');
+    if (el !== menu) {
+      el.classList.add('hidden');
+      const otherButton = document.querySelector(`button[aria-controls="${el.id}"]`);
+      if (otherButton) otherButton.setAttribute('aria-expanded', 'false');
+    }
   });
   menu.classList.toggle('hidden');
+  if (button) button.setAttribute('aria-expanded', String(!menu.classList.contains('hidden')));
 }
 document.addEventListener('click', (e) => {
   if (!e.target.closest('[id^="dropdown-"]') && !e.target.closest('button[onclick^="toggleDropdown"]')) {
     document.querySelectorAll('[id^="dropdown-"]').forEach(el => el.classList.add('hidden'));
+    document.querySelectorAll('button[onclick^="toggleDropdown"]').forEach(el => el.setAttribute('aria-expanded', 'false'));
   }
 });

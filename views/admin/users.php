@@ -21,11 +21,18 @@ if (typeof individuals === 'undefined') {
 }
 </script>
 <?php
-$sql = "SELECT * FROM users WHERE role != 'deleted' order by last_name, first_name";
+$sql = "SELECT id, individuals_id, email, first_name, last_name, relative_name, relationship, approved, role, registration_date, last_login
+        FROM users
+        WHERE role != 'deleted'
+        ORDER BY last_name, first_name";
 $users = $db->fetchAll($sql);
 ?>
 <script>
-    window.usersData = <?php echo json_encode($users); ?>;
+    window.usersData = <?php echo json_encode($users, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+    window.userAdministration = {
+      csrfToken: <?= json_encode(RequestSecurity::token(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
+      siteName: <?= json_encode($site_name, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>
+    };
 </script>
 
 <section class="container mx-auto py-6 px-4 sm:px-6 lg:px-8">
@@ -53,17 +60,23 @@ $users = $db->fetchAll($sql);
         <tr id="user_<?= $user['id'] ?>" class="bg-opacity-10 <?= $user['approved']==0 ? 'bg-red-700' : 'bg-green-500' ?>">
           <!-- Name column (always visible) -->
           <td class="border px-4 py-2">
-            <div class="font-semibold"><?= $user['first_name'].' '.$user['last_name'] ?></div>
+            <div class="font-semibold"><?= htmlspecialchars($user['first_name'].' '.$user['last_name'], ENT_QUOTES, 'UTF-8') ?></div>
             <!-- Stacked details on small screens -->
-            <div class="sm:hidden text-xs text-gray-700"><?= $user['email'] ?></div>
-            <div class="md:hidden text-xs text-gray-500">Role: <?= $user['role'] ?></div>
-            <div class="md:hidden text-xs text-gray-500">Login: <?= $lastlogin ?></div>
+            <div class="sm:hidden text-xs text-gray-700"><?= htmlspecialchars($user['email'], ENT_QUOTES, 'UTF-8') ?></div>
+            <div class="md:hidden text-xs text-gray-500">Role: <?= htmlspecialchars($user['role'], ENT_QUOTES, 'UTF-8') ?></div>
+            <div class="md:hidden text-xs text-gray-500">Login: <?= htmlspecialchars($lastlogin, ENT_QUOTES, 'UTF-8') ?></div>
+            <?php if ($user['approved'] == 0 && (!empty($user['relative_name']) || !empty($user['relationship']))): ?>
+              <div class="mt-1 text-xs text-gray-700">
+                Connection given:
+                <?= htmlspecialchars(trim(($user['relative_name'] ?? '') . (!empty($user['relationship']) ? ' (' . $user['relationship'] . ')' : '')), ENT_QUOTES, 'UTF-8') ?>
+              </div>
+            <?php endif; ?>
           </td>
 
           <!-- Hidden on small, visible on larger screens -->
-          <td class="border px-4 py-2 hidden sm:table-cell"><?= $user['email'] ?></td>
-          <td class="border px-4 py-2 hidden md:table-cell text-xs"><?= $lastlogin ?></td>
-          <td class="border px-4 py-2 hidden md:table-cell text-xs"><?= $user['role'] ?></td>
+          <td class="border px-4 py-2 hidden sm:table-cell"><?= htmlspecialchars($user['email'], ENT_QUOTES, 'UTF-8') ?></td>
+          <td class="border px-4 py-2 hidden md:table-cell text-xs"><?= htmlspecialchars($lastlogin, ENT_QUOTES, 'UTF-8') ?></td>
+          <td class="border px-4 py-2 hidden md:table-cell text-xs"><?= htmlspecialchars($user['role'], ENT_QUOTES, 'UTF-8') ?></td>
           <td class="border px-4 py-2 hidden lg:table-cell text-xs">
             <?php if(isset($individuals2[$user['individuals_id']])): ?>
               <a href="?to=family/individual&individual_id=<?= $user['individuals_id'] ?>">
@@ -75,10 +88,15 @@ $users = $db->fetchAll($sql);
           <!-- Actions dropdown -->
           <td class="border px-4 py-2 text-center">
             <div class="relative inline-block text-left">
-              <button onclick="toggleDropdown(<?= $user['id'] ?>)" 
-                class="bg-gray-500 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded inline-flex items-center">
-                <span>Actions</span>
-                <svg class="ml-2 h-4 w-4 fill-current" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M5.25 7l4.5 4.5L14.25 7z"/></svg>
+              <button type="button" onclick="toggleDropdown(<?= $user['id'] ?>)"
+                class="bg-gray-500 hover:bg-gray-700 text-white font-bold py-2 px-2 sm:px-4 rounded inline-flex items-center"
+                aria-label="Actions for <?= htmlspecialchars(trim($user['first_name'].' '.$user['last_name']), ENT_QUOTES, 'UTF-8') ?>"
+                aria-haspopup="true"
+                aria-controls="dropdown-<?= $user['id'] ?>"
+                aria-expanded="false">
+                <i class="fas fa-ellipsis-vertical sm:hidden" aria-hidden="true"></i>
+                <span class="hidden sm:inline">Actions</span>
+                <svg class="hidden sm:block ml-2 h-4 w-4 fill-current" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M5.25 7l4.5 4.5L14.25 7z"/></svg>
               </button>
 
               <div id="dropdown-<?= $user['id'] ?>" 
@@ -104,6 +122,11 @@ $users = $db->fetchAll($sql);
                   <a href="#" onclick="editUser(<?= $user['id'] ?>)" 
                      class="block px-4 py-2 text-sm text-yellow-600 hover:bg-gray-100">
                     <i class="fas fa-edit"></i> Edit
+                  </a>
+
+                  <a href="#" onclick="openUserEmailModal(<?= $user['id'] ?>); return false;"
+                     class="block px-4 py-2 text-sm text-purple-700 hover:bg-gray-100">
+                    <i class="fas fa-envelope"></i> Send Email
                   </a>
 
                   <a href="#" onclick="emailUserLoginDetails(<?= $user['id'] ?>)" 
@@ -168,6 +191,46 @@ $users = $db->fetchAll($sql);
       <div class="flex justify-end">
         <button type="button" class="bg-gray-500 text-white px-4 py-2 rounded mr-2" onclick="closeEditUserModal()">Cancel</button>
         <button type="button" class="bg-blue-500 text-white px-4 py-2 rounded" onClick="updateUser()">Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal for emailing a user -->
+<div id="userEmailModal" class="fixed inset-0 flex items-center justify-center bg-gray-800 bg-opacity-50 hidden z-30 p-4" role="dialog" aria-modal="true" aria-labelledby="userEmailModalTitle">
+  <div class="bg-white p-6 rounded-lg shadow-lg w-full max-w-2xl" style="max-height: calc(100vh - 2rem); overflow-y: auto;">
+    <div class="flex items-start justify-between mb-4">
+      <div>
+        <h2 id="userEmailModalTitle" class="text-xl font-bold">Send Email</h2>
+        <p class="text-sm text-gray-600">The message will be sent from the configured administration email account.</p>
+      </div>
+      <button type="button" class="text-gray-500 hover:text-gray-800 px-2" onclick="closeUserEmailModal()" aria-label="Close email form">
+        <i class="fas fa-times" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <form id="userEmailForm" onsubmit="sendUserEmail(event)">
+      <input type="hidden" id="emailUserId" name="user_id">
+      <div class="mb-4">
+        <label for="emailRecipient" class="block text-gray-700 font-semibold">To</label>
+        <input type="text" id="emailRecipient" class="w-full px-4 py-2 border rounded-lg bg-gray-100" readonly>
+      </div>
+      <div id="emailRegistrationDetails" class="hidden mb-4 p-3 rounded bg-blue-50 text-sm text-blue-900"></div>
+      <div class="mb-4">
+        <label for="emailSubject" class="block text-gray-700 font-semibold">Subject</label>
+        <input type="text" id="emailSubject" name="subject" maxlength="255" class="w-full px-4 py-2 border rounded-lg" required>
+      </div>
+      <div class="mb-4">
+        <label for="emailMessage" class="block text-gray-700 font-semibold">Message</label>
+        <textarea id="emailMessage" name="message" rows="10" maxlength="20000" class="w-full px-4 py-2 border rounded-lg" required></textarea>
+        <p class="mt-1 text-sm text-gray-600">Plain text is used so the email is safe and easy to reply to.</p>
+      </div>
+      <div id="userEmailStatus" class="hidden mb-4 p-3 rounded" role="status" aria-live="polite"></div>
+      <div class="flex justify-end gap-2">
+        <button type="button" class="bg-gray-500 hover:bg-gray-700 text-white px-4 py-2 rounded" onclick="closeUserEmailModal()">Cancel</button>
+        <button type="submit" id="sendUserEmailButton" class="bg-purple-700 hover:bg-purple-800 text-white px-4 py-2 rounded">
+          <i class="fas fa-paper-plane mr-1" aria-hidden="true"></i> Send Email
+        </button>
       </div>
     </form>
   </div>
